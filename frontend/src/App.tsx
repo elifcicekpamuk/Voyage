@@ -3,6 +3,8 @@ import type { FormEvent, ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError } from './api';
 import MapView from './MapView';
+import Insights from './Insights';
+import {demoSession, demoPlaces, demoEntries} from './demo';
 import AskVoya, { providerLabel } from './AskVoya';
 import type { AIStatus, Coordinates, Entry, EntryData, Place, Session } from './types';
 
@@ -17,7 +19,7 @@ function readSession(): Session | null {
 function Brand() { return <div className="brand"><span className="logo">✳</span> voya<span className="brand-dot">.</span></div>; }
 function ErrorNotice({ children }: { children: ReactNode }) { return <p className="error" role="alert">{children}</p>; }
 
-function Auth({ onLogin }: { onLogin: (session: Session) => void }) {
+function Auth({ onLogin, onDemo }: { onLogin: (session: Session) => void; onDemo: () => void }) {
   const [register, setRegister] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -39,7 +41,7 @@ function Auth({ onLogin }: { onLogin: (session: Session) => void }) {
     {error && <ErrorNotice>{error}</ErrorNotice>}
     <button className="primary" disabled={busy}>{busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}</button>
     </form><button className="text-link mt-5" onClick={() => { setRegister(!register); setError(''); }}>{register ? 'Already have an account? Sign in' : 'New here? Create an account'}</button>
-    </div></section></main>;
+    <div className="mt-6 pt-5 border-t border-stone-200"><button className="text-link" onClick={onDemo}>Explore the demo without signing in →</button><p className="muted text-xs mt-2">Fictional sample memories, no database or AI required.</p></div></div></section></main>;
 }
 interface MemoryFormProps { aiStatus: AIStatus | null; point: Coordinates | null; entry?: Entry; onSave: (data: EntryData, place?: Omit<Place, 'id' | 'user_id'>) => Promise<void>; onCancel: () => void }
 function MemoryForm({ aiStatus, point, entry, onSave, onCancel }: MemoryFormProps) {
@@ -77,12 +79,12 @@ function MemoryCard({ entry, place, onView, onEdit, onDelete }: { entry: Entry; 
     <div className="flex flex-wrap gap-4 mt-3">{onView && <button onClick={onView} className="text-link">View on map</button>}{onEdit && <button onClick={onEdit} className="text-link">Edit</button>}{onDelete && <button onClick={onDelete} className="text-link danger">Delete</button>}</div>
   </article>;
 }
-function Dashboard({ session, onLogout }: { session: Session; onLogout: () => void }) {
+function Dashboard({ session, onLogout, demo = false, standalone = false }: { session: Session; onLogout: () => void; demo?: boolean; standalone?: boolean }) {
   const [aiStatus, setAIStatus] = useState<AIStatus | null>(null);
-  const [places, setPlaces] = useState<Place[]>([]);
-  const [entries, setEntries] = useState<Entry[]>([]);
+  const [places, setPlaces] = useState<Place[]>(demo ? demoPlaces : []);
+  const [entries, setEntries] = useState<Entry[]>(demo ? demoEntries : []);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!demo);
   const [point, setPoint] = useState<Coordinates | null>(null);
   const [focus, setFocus] = useState<Coordinates | null>(null);
   const [adding, setAdding] = useState(false);
@@ -92,28 +94,38 @@ function Dashboard({ session, onLogout }: { session: Session; onLogout: () => vo
   const [params, setParams] = useSearchParams();
   const selectedMemory = params.get("memory");
   const load = useCallback(async () => {
+    if (demo) { setLoading(false); return; }
     setLoading(true); setError('');
     try { const [p, e, ai] = await Promise.all([api.places(session.access_token), api.entries(session.access_token), api.aiStatus(session.access_token).catch(() => null)]); setPlaces(p); setEntries(e); setAIStatus(ai); }
     catch (err) { if (err instanceof ApiError && err.status === 401) onLogout(); else setError(errorText(err)); }
     finally { setLoading(false); }
-  }, [session.access_token, onLogout]);
+  }, [session.access_token, onLogout, demo]);
   useEffect(() => { void load(); }, [load]);
   const placeMap = useMemo(() => new Map(places.map(place => [place.id, place])), [places]);
   const usedPlaces = places.filter(p => entries.some(e => e.location_id === p.id));
-  const cities = new Set(usedPlaces.map(p => p.city?.trim().toLowerCase()).filter(Boolean));
   const filtered = entries.filter(entry => (!selectedMemory || selectedMemory === entry.id) && (selectedMemory || (entry.content + ' ' + (placeMap.get(entry.location_id)?.title || '') + ' ' + (placeMap.get(entry.location_id)?.city || '') + ' ' + (entry.mood || entry.ai_mood || '') + ' ' + entry.tags.join(' ')).toLowerCase().includes(search.toLowerCase())));
   function view(entry: Entry) { const place = placeMap.get(entry.location_id); if (place) setFocus({ lat: place.latitude, lng: place.longitude }); navigate('/'); }
   async function save(data: EntryData, place?: Omit<Place, 'id' | 'user_id'>) {
-    if (editing) await api.update(session.access_token, editing.id, data);
+    if (demo) {
+      const order = (items: Entry[]) => items.sort((a,b) => b.date.localeCompare(a.date));
+      if (editing) setEntries(old => order(old.map(e => e.id === editing.id ? {...e,...data} : e)));
+      else if (place) {
+        const id = crypto.randomUUID();
+        setPlaces(old => [...old,{...place,id,user_id:session.user.id}]);
+        setEntries(old => order([...old, {...data,id:crypto.randomUUID(),user_id:session.user.id,location_id:id,ai_status:'off',ai_mood:null,tags:[]}]));
+      }
+    } else if (editing) await api.update(session.access_token, editing.id, data);
     else if (place) await api.create(session.access_token, { ...data, location: place });
     setAdding(false); setEditing(null); setPoint(null); await load();
   }
   async function remove(entry: Entry) {
     if (!window.confirm('Delete this memory? This cannot be undone.')) return;
+    if (demo) { setEntries(old => old.filter(e => e.id !== entry.id)); return; }
     try { await api.remove(session.access_token, entry.id); await load(); } catch (err) { setError(errorText(err)); }
   }
   return <div className="app-shell">
-    <header className="topbar"><Brand/><nav aria-label="Main navigation"><NavLink to="/" end>Map</NavLink><NavLink to="/timeline">Timeline</NavLink><NavLink to="/insights">Insights</NavLink><NavLink to="/ask">Ask Voya</NavLink></nav><div className="user-menu"><span className="avatar">{session.user.name[0]?.toUpperCase()}</span><span className="hidden sm:block">{session.user.name}</span><button className="text-link" onClick={onLogout}>Sign out</button></div></header>
+    <header className="topbar"><Brand/><nav aria-label="Main navigation"><NavLink to="/" end>Map</NavLink><NavLink to="/timeline">Timeline</NavLink><NavLink to="/insights">Insights</NavLink><NavLink to="/ask">Ask Voya</NavLink></nav><div className="user-menu"><span className="avatar">{session.user.name[0]?.toUpperCase()}</span><span className="hidden sm:block">{session.user.name}</span><button className="text-link" onClick={onLogout}>{standalone ? "Reset demo" : "Sign out"}</button></div></header>
+    {demo && <div className="demo-banner" role="status">Demo · Fictional sample data. Changes reset when you reload; no account or database is connected.</div>}
     <main className="workspace">
       {error && <div className="mb-4"><ErrorNotice>{error}</ErrorNotice><button onClick={load} className="text-link">Retry</button></div>}
       <Routes>
@@ -126,7 +138,7 @@ function Dashboard({ session, onLogout }: { session: Session; onLogout: () => vo
         <input className="search mb-6" aria-label="Search memories" placeholder="Search by place, mood or words…" value={search} onChange={event => setSearch(event.target.value)}/>
         {editing && <div className="editor-panel"><MemoryForm aiStatus={aiStatus} key={editing.id} entry={editing} point={null} onSave={save} onCancel={() => setEditing(null)}/></div>}
         {loading ? <p>Loading memories…</p> : filtered.length === 0 ? <div className="empty"><h3>No memories found.</h3><p>{entries.length ? 'Try different search words.' : 'Start by pinning a place on your map.'}</p></div> : <div className="timeline">{filtered.map(entry => <MemoryCard key={entry.id} entry={entry} place={placeMap.get(entry.location_id)} onView={() => view(entry)} onEdit={() => setEditing(entry)} onDelete={() => remove(entry)}/>)}</div>}</>}/>
-        <Route path="/insights" element={<><section className="page-heading"><div><span className="eyebrow">Your world in numbers</span><h1>Look how far you've come.</h1><p className="muted">A snapshot of your saved memories.</p></div></section><div className="stats-grid">{[[entries.length, 'Memories'], [usedPlaces.length, 'Places'], [cities.size, 'Cities']].map(([n, label]) => <div className="stat" key={label}><span>{n}</span><p>{label}</p></div>)}</div><section className="stat mt-6"><h2>Mood overview</h2>{entries.filter(e => e.mood || e.ai_mood).length === 0 ? <p className="muted mt-3">Add moods to your memories to see your pattern.</p> : [...new Set(entries.map(e => e.mood || e.ai_mood).filter((m): m is string => !!m))].map(mood => { const count = entries.filter(e => (e.mood || e.ai_mood) === mood).length; return <div key={mood} className="mood-row"><span>{mood}</span><div className="bar-track"><div style={{ width: (count / entries.length * 100) + '%' }}/></div><span>{count}</span></div>; })}</section></>}/>
+        <Route path="/insights" element={<Insights token={session.access_token} demo={demo} entries={entries} places={places}/>}/>
         <Route path="/ask" element={<AskVoya key={aiStatus?.provider || "disabled"} token={session.access_token} status={aiStatus}/>}/>
         <Route path="*" element={<Navigate to="/" replace/>}/>
       </Routes>
@@ -134,7 +146,15 @@ function Dashboard({ session, onLogout }: { session: Session; onLogout: () => vo
 }
 export default function App() {
   const [session, setSession] = useState<Session | null>(readSession);
+  const [demo, setDemo] = useState(() => new URLSearchParams(window.location.search).get("demo") === "1");
+  const navigate = useNavigate();
+  const [previewVersion, setPreviewVersion] = useState(0);
+  const standalone = window.location.protocol === "file:";
   const onLogin = (value: Session) => { sessionStorage.setItem('voya-session', JSON.stringify(value)); setSession(value); };
   const onLogout = useCallback(() => { sessionStorage.removeItem('voya-session'); setSession(null); }, []);
-  return session ? <Dashboard session={session} onLogout={onLogout}/> : <Auth onLogin={onLogin}/>;
+  const exitDemo = useCallback(() => {setDemo(false); navigate("/",{replace:true});}, [navigate]);
+  if (standalone) return <Dashboard key={previewVersion} session={demoSession} demo standalone onLogout={() => { setPreviewVersion(v => v + 1); navigate("/", {replace:true}); }}/>;
+  if (session) return <Dashboard session={session} onLogout={onLogout}/>;
+  if (demo) return <Dashboard session={demoSession} demo onLogout={exitDemo}/>;
+  return <Auth onLogin={onLogin} onDemo={() => {setDemo(true); navigate('/');}}/>;
 }

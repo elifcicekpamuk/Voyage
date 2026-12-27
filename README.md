@@ -16,7 +16,7 @@ there, Voya remembers it with you.
 - 📓 **Journal it** — Attach a note, a date, a mood to every place.
 - 🗺️ **Relive it** — Scroll your life as a map and a timeline, not a folder of files.
 - ✨ **Ask it** — "Where did I go with my friends last summer?" Voya's AI reads your journal and finds the answer.
-- 📊 **See it** — Basic city, place, memory and mood statistics (yearly recap planned).
+- 📊 **See it** — Year in Review with monthly memory activity, mood trends, top places, cities and categories.
 
 ## How it works today
 
@@ -24,8 +24,8 @@ Voya has a first full-stack implementation: register or sign in, pick a
 place on the map, write a journal entry, view your timeline, edit or delete
 entries, and see a basic memory and mood overview. Your journal and map
 are scoped to your signed-in user. Opt-in AI-powered mood classification,
-tags and semantic memory search are implemented; yearly recaps remain a
-future milestone described in [VOYA_ROADMAP.md](VOYA_ROADMAP.md).
+tags and semantic memory search are implemented, along with a year-specific
+recap and aggregated insights. See [VOYA_ROADMAP.md](VOYA_ROADMAP.md).
 
 ## Built with
 
@@ -35,6 +35,26 @@ future milestone described in [VOYA_ROADMAP.md](VOYA_ROADMAP.md).
 | Backend | Python, FastAPI, SQLAlchemy, Pydantic |
 | Database | PostgreSQL + PostGIS, Alembic |
 | AI | Ollama (local) or OpenAI, PostgreSQL-persisted embeddings, FAISS cosine retrieval, RAG |
+
+## Try the interface without a database or AI
+
+Clone or check out the feature branch that contains the UI, then from the project root:
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Open http://localhost:5173 and select **Explore the demo without signing in**,
+or open http://localhost:5173/?demo=1 directly. Demo data is fictional, stored
+only in browser memory, and resets on reload. You can explore the map, edit
+sample memories and switch calendar years in Insights. No backend or Ollama
+is needed in demo mode; Ask Voya does not generate fake answers. Map tiles
+still require internet access. Node.js 22+ is required for the development server.
+To export a portable HTML preview, run `npm run export:demo` from frontend
+and open `dist/voya-demo.html` in your browser. The file opens in fictional-data
+demo mode without a backend or Node.js at runtime.
 
 ## Running locally
 
@@ -170,6 +190,17 @@ provider and optional date filters. POST/PUT journal requests accept
 ai_consent ("ollama", "openai", or null). They never expose embeddings
 or provider credentials in the response. There is no bulk backfill.
 
+## Insights and Year in Review
+
+The authenticated GET /insights?year=2026 endpoint uses PostgreSQL aggregate
+queries scoped to the current user and UTC calendar year. It returns activity
+and mood counts for all twelve months, saved pin count, distinct normalized
+city count, previous-year memory count, average rating (rated entries only),
+and top named places, cities and categories. Manual mood overrides AI mood;
+unlabelled entries are excluded from mood totals. Place rankings group repeated
+place names within the same city; saved-place counts use distinct pin IDs.
+The demo computes equivalent statistics from fictional in-memory data.
+
 ## Testing
 
 ```sh
@@ -189,5 +220,4 @@ npm run build
 
 ## Next milestones
 
-- Year-specific recap, monthly mood trends, and database aggregation.
 - Account recovery, production rate limits, model quality evaluation, and production deployment.

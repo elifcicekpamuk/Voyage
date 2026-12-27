@@ -15,3 +15,12 @@ export interface MemorySource {
   entry_id: string; title: string; city: string | null; date: string; excerpt: string; similarity: number;
 }
 export interface MemoryAnswer { answer: string; sources: MemorySource[] }
+export interface CountItem { label: string; count: number }
+export interface MonthInsight { month: number; memories: number; moods: CountItem[] }
+export interface YearInsight {
+  year: number; available_years: number[]; memories: number; previous_year_memories: number;
+  places: number; cities: number; average_rating: number | null;
+  months: MonthInsight[]; moods: CountItem[];
+  top_places: {title: string; city: string | null; count: number}[];
+  top_cities: CountItem[]; categories: CountItem[];
+}
