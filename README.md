@@ -50,8 +50,9 @@ Open http://localhost:5173 and select **Explore the demo without signing in**,
 or open http://localhost:5173/?demo=1 directly. Demo data is fictional, stored
 only in browser memory, and resets on reload. You can explore the map, edit
 sample memories and switch calendar years in Insights. No backend or Ollama
-is needed in demo mode; Ask Voya does not generate fake answers. Map tiles
-still require internet access. Node.js 22+ is required for the development server.
+is needed in demo mode; Ask Voya does not generate fake answers. The demo uses
+bundled Natural Earth country outlines (no internet or street-level detail).
+Node.js 22+ is required for the development server.
 To export a portable HTML preview, run `npm run export:demo` from frontend
 and open `dist/voya-demo.html` in your browser. The file opens in fictional-data
 demo mode without a backend or Node.js at runtime.
@@ -95,8 +96,9 @@ Open http://localhost:5173. API docs are at http://127.0.0.1:8000/docs.
 Vite forwards /api requests to the local API. For another environment,
 configure VITE_API_URL and FRONTEND_ORIGIN. Production hosting must use
 HTTPS, a private database, a stable session secret and a reviewed
-deployment configuration. Map tiles use OpenStreetMap; the tile provider
-receives map viewport requests and its usage policy applies.
+deployment configuration. The signed-in map uses OpenStreetMap; the tile provider receives map viewport
+requests and its usage policy applies. If tiles fail, the app displays bundled
+Natural Earth country outlines and offers a retry.
 
 ## API changes
 
@@ -142,7 +144,42 @@ Restart the backend. Models are configurable; use compatible Ollama chat
 and embedding models. This runs inference on the configured Ollama host,
 which is local with the default URL. Model downloads require internet
 access and disk space; availability and speed depend on your hardware.
-Map tiles still use OpenStreetMap.
+The signed-in map still uses OpenStreetMap with an offline fallback.
+
+### Verify real Ollama inference locally (Windows PowerShell)
+
+From the repository root, prepare the Python environment as described above.
+With Ollama running and both models downloaded, go to `backend` and run:
+
+```powershell
+$env:AI_PROVIDER = "ollama"
+$env:OLLAMA_URL = "http://127.0.0.1:11434"
+$env:AI_TIMEOUT_SECONDS = "180"
+$env:RUN_LIVE_OLLAMA_TESTS = "1"
+python -m pytest -q tests/test_live_ollama.py -k adapter
+```
+
+This check calls the real chat and embedding models using fictional text; no
+PostGIS database is needed. It validates mood, tags, embeddings and a grounded
+answer. The full live integration test additionally exercises actual API
+registration, saved memory, FAISS retrieval, source IDs and AI consent
+revocation. Use a new disposable database ending in `_test`, never personal
+journal data. For example, once the Docker Compose database is running:
+
+```powershell
+# From backend, with the Python environment activated:
+docker exec voya-db createdb -U voya voya_live_test
+$env:DATABASE_URL = "postgresql+psycopg://voya:voya@localhost:5432/voya_live_test"
+alembic upgrade head
+$env:RUN_INTEGRATION_TESTS = "1"
+python -m pytest -q tests/test_live_ollama.py
+Remove-Item Env:RUN_INTEGRATION_TESTS, Env:RUN_LIVE_OLLAMA_TESTS, Env:DATABASE_URL
+```
+
+The test may leave a fictional account and location in the disposable database.
+These live checks are deliberately skipped by ordinary CI, which runs fake-model
+and PostGIS integration tests. A successful CI run alone is not proof of live
+model compatibility.
 
 ### OpenAI (optional external provider)
 
