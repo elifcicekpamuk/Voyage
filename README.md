@@ -20,58 +20,98 @@ there, Voya remembers it with you.
 
 ## How it works today
 
-Voya is early — we're building it in public, one phase at a time. Right
-now the backend foundation is live: a FastAPI service backed by
-PostgreSQL + PostGIS that stores users, places, and journal entries with
-real geospatial data underneath. The map and journal UI, the AI-powered
-search, and the yearly recap are next.
-
-Curious about where this is headed? The full phase-by-phase plan lives in
-[VOYA_ROADMAP.md](VOYA_ROADMAP.md).
+Voya has a first full-stack implementation: register or sign in, pick a
+place on the map, write a journal entry, view your timeline, edit or delete
+entries, and see a basic memory and mood overview. Your journal and map
+are scoped to your signed-in user. AI-powered tags, semantic search and
+yearly recaps are future milestones, described in [VOYA_ROADMAP.md](VOYA_ROADMAP.md).
 
 ## Built with
 
 | Layer | Stack |
 |---|---|
-| Frontend | React, TypeScript, Tailwind CSS, Leaflet/Mapbox *(not started yet)* |
-| Backend | Python, FastAPI, SQLAlchemy |
-| Database | PostgreSQL + PostGIS |
-| AI *(later phases)* | Vector search (ChromaDB/FAISS), RAG, LLM APIs |
+| Frontend | React, TypeScript, Tailwind CSS, React Router, Leaflet |
+| Backend | Python, FastAPI, SQLAlchemy, Pydantic |
+| Database | PostgreSQL + PostGIS, Alembic |
+| AI (planned) | Vector search, retrieval-augmented generation, LLM API |
 
-## Project layout
+## Running locally
 
-```
-Voyage/
-├── docker-compose.yml     # PostgreSQL + PostGIS
-└── backend/
-    ├── requirements.txt
-    ├── alembic/            # database migrations
-    └── app/
-        ├── main.py         # FastAPI entrypoint
-        ├── core/           # config, DB session
-        ├── models/         # SQLAlchemy models
-        ├── schemas/        # request/response contracts
-        ├── services/       # business logic
-        └── api/routes/     # API endpoints
+Prerequisites: Docker Compose, Python 3.12 and Node.js 22+.
+
+Start the PostGIS database from the repository root:
+
+```sh
+docker compose up -d
 ```
 
-## Running it locally
+Set up the API (PowerShell):
 
 ```powershell
-# 1. Start the database
-docker compose up -d
-
-# 2. Set up the backend
 cd backend
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-copy .env.example .env
+pip install -r requirements-dev.txt
+Copy-Item .env.example .env
 alembic upgrade head
-
-# 3. Run the API
 uvicorn app.main:app --reload
 ```
 
-The API comes up at `http://127.0.0.1:8000`, with interactive docs at
-`http://127.0.0.1:8000/docs`.
+On macOS/Linux, use `source .venv/bin/activate` and `cp .env.example .env`
+instead. Set a private, stable `SESSION_SECRET` in backend/.env (at least
+32 characters); the development default is random on each process start,
+so sessions will otherwise expire on restart. Never commit real secrets.
+
+In another terminal from the root:
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Open http://localhost:5173. API docs are at http://127.0.0.1:8000/docs.
+Vite forwards /api requests to the local API. For another environment,
+configure VITE_API_URL and FRONTEND_ORIGIN. Production hosting must use
+HTTPS, a private database, a stable session secret and a reviewed
+deployment configuration. Map tiles use OpenStreetMap; the tile provider
+receives map viewport requests and its usage policy applies.
+
+## API changes
+
+The earlier unauthenticated skeleton is replaced by bearer authentication.
+Register via POST /users, log in via POST /users/login, and send
+Authorization: Bearer <access_token> on journal/location requests.
+GET /users/me returns the signed-in profile. User IDs are taken from
+the verified token, not from client payloads. POST /journal-entries/with-location
+creates a place and memory in one transaction. GET /locations supports
+west, south, east, north bounding-box parameters.
+
+Existing accounts created before authentication have no password hash and
+cannot log in; there is intentionally no unauthenticated password-claim
+flow. A trusted administrator must migrate those accounts or developers
+can use a new test account. Existing journal data is not deleted.
+
+## Testing
+
+```sh
+cd backend
+python -m pytest -q
+```
+
+The PostGIS integration test requires a migrated test database. Set
+RUN_INTEGRATION_TESTS=1 (PowerShell: `$env:RUN_INTEGRATION_TESTS = "1"`)
+only against a disposable test database; the test creates test users and places.
+
+```sh
+cd frontend
+npm ci
+npm run build
+```
+
+## Next milestones
+
+- AI-generated mood and tags, with explicit consent to external processing.
+- Year-specific recap, monthly mood trends, and database aggregation.
+- User-isolated vector search and grounded answers with memory references.
+- Account recovery, production rate limits, and production deployment.

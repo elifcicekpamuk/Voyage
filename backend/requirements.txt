@@ -7,3 +7,4 @@ pydantic[email]>=2.11
 pydantic-settings>=2.7
 alembic>=1.14
 python-dotenv>=1.0.1
+shapely>=2.0
