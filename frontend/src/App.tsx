@@ -3,7 +3,8 @@ import type { FormEvent, ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError } from './api';
 import MapView from './MapView';
-import type { Coordinates, Entry, EntryData, Place, Session } from './types';
+import AskVoya, { providerLabel } from './AskVoya';
+import type { AIStatus, Coordinates, Entry, EntryData, Place, Session } from './types';
 
 const moods = ['Happy', 'Calm', 'Excited', 'Nostalgic', 'Sad', 'Tired', 'Anxious'];
 function errorText(error: unknown) { return error instanceof Error ? error.message : 'Something went wrong. Try again.'; }
@@ -40,15 +41,15 @@ function Auth({ onLogin }: { onLogin: (session: Session) => void }) {
     </form><button className="text-link mt-5" onClick={() => { setRegister(!register); setError(''); }}>{register ? 'Already have an account? Sign in' : 'New here? Create an account'}</button>
     </div></section></main>;
 }
-interface MemoryFormProps { point: Coordinates | null; entry?: Entry; onSave: (data: EntryData, place?: Omit<Place, 'id' | 'user_id'>) => Promise<void>; onCancel: () => void }
-function MemoryForm({ point, entry, onSave, onCancel }: MemoryFormProps) {
+interface MemoryFormProps { aiStatus: AIStatus | null; point: Coordinates | null; entry?: Entry; onSave: (data: EntryData, place?: Omit<Place, 'id' | 'user_id'>) => Promise<void>; onCancel: () => void }
+function MemoryForm({ aiStatus, point, entry, onSave, onCancel }: MemoryFormProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError('');
     const values = new FormData(event.currentTarget);
     try {
-      const data: EntryData = { content: String(values.get('content')).trim(), date: new Date(String(values.get('date'))).toISOString(), mood: String(values.get('mood')) || null, rating: Number(values.get('rating')) || null };
+      const data: EntryData = { content: String(values.get('content')).trim(), date: new Date(String(values.get('date'))).toISOString(), mood: String(values.get('mood')) || null, rating: Number(values.get('rating')) || null, ai_consent: values.get('ai') && aiStatus?.configured && aiStatus.provider !== 'disabled' ? aiStatus.provider : null };
       if (!data.content) throw new Error('Write a memory first.');
       const place = !entry && point ? { title: String(values.get('title')).trim(), city: String(values.get('city')).trim() || null, category: String(values.get('category')).trim() || null, latitude: point.lat, longitude: point.lng } : undefined;
       if (!entry && (!place || !place.title)) throw new Error('Choose a place and enter its name.');
@@ -63,17 +64,21 @@ function MemoryForm({ point, entry, onSave, onCancel }: MemoryFormProps) {
     <label>What happened?<textarea name="content" required rows={4} maxLength={20000} defaultValue={entry?.content} placeholder="Tell your future self about this moment…"/></label>
     <div className="grid grid-cols-2 gap-3"><label>Mood<select name="mood" defaultValue={entry?.mood || ''}><option value="">Not set</option>{moods.map(mood => <option key={mood}>{mood}</option>)}{entry?.mood && !moods.includes(entry.mood) && <option>{entry.mood}</option>}</select></label>
     <label>Rating<select name="rating" defaultValue={entry?.rating || ''}><option value="">Not set</option>{[1,2,3,4,5].map(rating => <option key={rating} value={rating}>{rating} / 5</option>)}</select></label></div>
+    {aiStatus?.configured && aiStatus.provider !== 'disabled' ? <label className="consent-box"><input key={aiStatus.provider} type="checkbox" name="ai" defaultChecked={entry?.ai_consent === aiStatus.provider}/><span>Enable AI mood, tags and memory search for this entry. Its text, place and date may be processed by {providerLabel(aiStatus.provider)}. Uncheck to remove stored AI data.</span></label> : <p className="muted text-xs">AI is unavailable. Saving without AI clears any previous AI data for this entry.</p>}
     {error && <ErrorNotice>{error}</ErrorNotice>}<button className="primary" disabled={busy || (!entry && !point)}>{busy ? 'Saving…' : 'Save memory'}</button>
   </form>;
 }
 function MemoryCard({ entry, place, onView, onEdit, onDelete }: { entry: Entry; place?: Place; onView?: () => void; onEdit?: () => void; onDelete?: () => void }) {
-  return <article className="memory-card"><div className="flex justify-between items-start gap-3"><span className="eyebrow">{dateLabel(entry.date)}</span>{entry.mood && <span className="pill">{entry.mood}</span>}</div>
+  return <article className="memory-card"><div className="flex justify-between items-start gap-3"><span className="eyebrow">{dateLabel(entry.date)}</span>{(entry.mood || entry.ai_mood) && <span className="pill">{entry.mood || entry.ai_mood}{!entry.mood && entry.ai_mood ? " · AI" : ""}</span>}</div>
     <h3>{place?.title || 'Memory'}</h3><p className="location-label">{[place?.city, place?.category].filter(Boolean).join(' · ')}</p><p className="memory-content">{entry.content}</p>
+    {entry.tags.length > 0 && <div className="flex flex-wrap gap-2 mt-3">{entry.tags.map(tag => <span className="pill" key={tag}>#{tag}</span>)}</div>}
+    {entry.ai_status === 'failed' && <p className="muted text-xs mt-2">AI indexing failed. Your journal is saved; edit and save with AI enabled to retry.</p>}
     {entry.rating && <p className="rating" aria-label={entry.rating + ' out of 5 stars'}>{'★'.repeat(entry.rating)}{'☆'.repeat(5 - entry.rating)}</p>}
     <div className="flex flex-wrap gap-4 mt-3">{onView && <button onClick={onView} className="text-link">View on map</button>}{onEdit && <button onClick={onEdit} className="text-link">Edit</button>}{onDelete && <button onClick={onDelete} className="text-link danger">Delete</button>}</div>
   </article>;
 }
 function Dashboard({ session, onLogout }: { session: Session; onLogout: () => void }) {
+  const [aiStatus, setAIStatus] = useState<AIStatus | null>(null);
   const [places, setPlaces] = useState<Place[]>([]);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [error, setError] = useState('');
@@ -88,7 +93,7 @@ function Dashboard({ session, onLogout }: { session: Session; onLogout: () => vo
   const selectedMemory = params.get("memory");
   const load = useCallback(async () => {
     setLoading(true); setError('');
-    try { const [p, e] = await Promise.all([api.places(session.access_token), api.entries(session.access_token)]); setPlaces(p); setEntries(e); }
+    try { const [p, e, ai] = await Promise.all([api.places(session.access_token), api.entries(session.access_token), api.aiStatus(session.access_token).catch(() => null)]); setPlaces(p); setEntries(e); setAIStatus(ai); }
     catch (err) { if (err instanceof ApiError && err.status === 401) onLogout(); else setError(errorText(err)); }
     finally { setLoading(false); }
   }, [session.access_token, onLogout]);
@@ -96,7 +101,7 @@ function Dashboard({ session, onLogout }: { session: Session; onLogout: () => vo
   const placeMap = useMemo(() => new Map(places.map(place => [place.id, place])), [places]);
   const usedPlaces = places.filter(p => entries.some(e => e.location_id === p.id));
   const cities = new Set(usedPlaces.map(p => p.city?.trim().toLowerCase()).filter(Boolean));
-  const filtered = entries.filter(entry => (!selectedMemory || selectedMemory === entry.id) && (entry.content + ' ' + (placeMap.get(entry.location_id)?.title || '') + ' ' + (placeMap.get(entry.location_id)?.city || '') + ' ' + (entry.mood || '')).toLowerCase().includes(search.toLowerCase()));
+  const filtered = entries.filter(entry => (!selectedMemory || selectedMemory === entry.id) && (selectedMemory || (entry.content + ' ' + (placeMap.get(entry.location_id)?.title || '') + ' ' + (placeMap.get(entry.location_id)?.city || '') + ' ' + (entry.mood || entry.ai_mood || '') + ' ' + entry.tags.join(' ')).toLowerCase().includes(search.toLowerCase())));
   function view(entry: Entry) { const place = placeMap.get(entry.location_id); if (place) setFocus({ lat: place.latitude, lng: place.longitude }); navigate('/'); }
   async function save(data: EntryData, place?: Omit<Place, 'id' | 'user_id'>) {
     if (editing) await api.update(session.access_token, editing.id, data);
@@ -108,20 +113,21 @@ function Dashboard({ session, onLogout }: { session: Session; onLogout: () => vo
     try { await api.remove(session.access_token, entry.id); await load(); } catch (err) { setError(errorText(err)); }
   }
   return <div className="app-shell">
-    <header className="topbar"><Brand/><nav aria-label="Main navigation"><NavLink to="/" end>Map</NavLink><NavLink to="/timeline">Timeline</NavLink><NavLink to="/insights">Insights</NavLink></nav><div className="user-menu"><span className="avatar">{session.user.name[0]?.toUpperCase()}</span><span className="hidden sm:block">{session.user.name}</span><button className="text-link" onClick={onLogout}>Sign out</button></div></header>
+    <header className="topbar"><Brand/><nav aria-label="Main navigation"><NavLink to="/" end>Map</NavLink><NavLink to="/timeline">Timeline</NavLink><NavLink to="/insights">Insights</NavLink><NavLink to="/ask">Ask Voya</NavLink></nav><div className="user-menu"><span className="avatar">{session.user.name[0]?.toUpperCase()}</span><span className="hidden sm:block">{session.user.name}</span><button className="text-link" onClick={onLogout}>Sign out</button></div></header>
     <main className="workspace">
       {error && <div className="mb-4"><ErrorNotice>{error}</ErrorNotice><button onClick={load} className="text-link">Retry</button></div>}
       <Routes>
         <Route path="/" element={<><section className="page-heading"><div><span className="eyebrow">Your personal atlas</span><h1>Places worth remembering.</h1><p className="muted">A map of the little and big moments that make up your life.</p></div><button className="primary" onClick={() => setAdding(true)}>+ New memory</button></section>
         <div className="map-layout"><section className="map-panel"><MapView places={usedPlaces} entries={entries} selected={point} focus={focus} onPick={p => { setPoint(p); setAdding(true); }} onView={id => { setSearch(''); navigate('/timeline?memory=' + encodeURIComponent(id)); }}/><div className="map-footer">Click anywhere on the map to save a memory. <span>{usedPlaces.length} saved places</span></div></section><aside className="side-panel">
-        {adding ? <MemoryForm point={point} onSave={save} onCancel={() => { setAdding(false); setPoint(null); }}/> : <><div className="side-heading"><h2>Recent memories</h2><span className="pill">{entries.length}</span></div>{loading ? <p className="muted">Loading memories…</p> : entries.length === 0 ? <div className="empty"><span>✳</span><h3>Make your first memory.</h3><p>Choose a spot on the map and write a little about what happened.</p></div> : entries.slice(0, 4).map(entry => <MemoryCard key={entry.id} entry={entry} place={placeMap.get(entry.location_id)} onView={() => view(entry)}/>)}<NavLink className="text-link" to="/timeline">See your timeline →</NavLink></>}
+        {adding ? <MemoryForm aiStatus={aiStatus} point={point} onSave={save} onCancel={() => { setAdding(false); setPoint(null); }}/> : <><div className="side-heading"><h2>Recent memories</h2><span className="pill">{entries.length}</span></div>{loading ? <p className="muted">Loading memories…</p> : entries.length === 0 ? <div className="empty"><span>✳</span><h3>Make your first memory.</h3><p>Choose a spot on the map and write a little about what happened.</p></div> : entries.slice(0, 4).map(entry => <MemoryCard key={entry.id} entry={entry} place={placeMap.get(entry.location_id)} onView={() => view(entry)}/>)}<NavLink className="text-link" to="/timeline">See your timeline →</NavLink></>}
         </aside></div></>}/>
         <Route path="/timeline" element={<><section className="page-heading"><div><span className="eyebrow">Your journal</span><h1>Life, one moment at a time.</h1><p className="muted">Revisit what you wrote and where it happened.</p></div><button className="primary" onClick={() => { setAdding(true); navigate('/'); }}>+ New memory</button></section>
         {selectedMemory && <button className="text-link block mb-3" onClick={() => setParams({})}>← All memories</button>}
         <input className="search mb-6" aria-label="Search memories" placeholder="Search by place, mood or words…" value={search} onChange={event => setSearch(event.target.value)}/>
-        {editing && <div className="editor-panel"><MemoryForm key={editing.id} entry={editing} point={null} onSave={save} onCancel={() => setEditing(null)}/></div>}
+        {editing && <div className="editor-panel"><MemoryForm aiStatus={aiStatus} key={editing.id} entry={editing} point={null} onSave={save} onCancel={() => setEditing(null)}/></div>}
         {loading ? <p>Loading memories…</p> : filtered.length === 0 ? <div className="empty"><h3>No memories found.</h3><p>{entries.length ? 'Try different search words.' : 'Start by pinning a place on your map.'}</p></div> : <div className="timeline">{filtered.map(entry => <MemoryCard key={entry.id} entry={entry} place={placeMap.get(entry.location_id)} onView={() => view(entry)} onEdit={() => setEditing(entry)} onDelete={() => remove(entry)}/>)}</div>}</>}/>
-        <Route path="/insights" element={<><section className="page-heading"><div><span className="eyebrow">Your world in numbers</span><h1>Look how far you've come.</h1><p className="muted">A snapshot of your saved memories.</p></div></section><div className="stats-grid">{[[entries.length, 'Memories'], [usedPlaces.length, 'Places'], [cities.size, 'Cities']].map(([n, label]) => <div className="stat" key={label}><span>{n}</span><p>{label}</p></div>)}</div><section className="stat mt-6"><h2>Mood overview</h2>{entries.filter(e => e.mood).length === 0 ? <p className="muted mt-3">Add moods to your memories to see your pattern.</p> : [...new Set(entries.map(e => e.mood).filter((m): m is string => !!m))].map(mood => { const count = entries.filter(e => e.mood === mood).length; return <div key={mood} className="mood-row"><span>{mood}</span><div className="bar-track"><div style={{ width: (count / entries.length * 100) + '%' }}/></div><span>{count}</span></div>; })}</section></>}/>
+        <Route path="/insights" element={<><section className="page-heading"><div><span className="eyebrow">Your world in numbers</span><h1>Look how far you've come.</h1><p className="muted">A snapshot of your saved memories.</p></div></section><div className="stats-grid">{[[entries.length, 'Memories'], [usedPlaces.length, 'Places'], [cities.size, 'Cities']].map(([n, label]) => <div className="stat" key={label}><span>{n}</span><p>{label}</p></div>)}</div><section className="stat mt-6"><h2>Mood overview</h2>{entries.filter(e => e.mood || e.ai_mood).length === 0 ? <p className="muted mt-3">Add moods to your memories to see your pattern.</p> : [...new Set(entries.map(e => e.mood || e.ai_mood).filter((m): m is string => !!m))].map(mood => { const count = entries.filter(e => (e.mood || e.ai_mood) === mood).length; return <div key={mood} className="mood-row"><span>{mood}</span><div className="bar-track"><div style={{ width: (count / entries.length * 100) + '%' }}/></div><span>{count}</span></div>; })}</section></>}/>
+        <Route path="/ask" element={<AskVoya key={aiStatus?.provider || "disabled"} token={session.access_token} status={aiStatus}/>}/>
         <Route path="*" element={<Navigate to="/" replace/>}/>
       </Routes>
     </main></div>;

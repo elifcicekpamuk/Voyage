@@ -1,4 +1,4 @@
-import type { Entry, EntryData, MemoryData, Place, Session } from './types';
+import type { AIStatus, Entry, EntryData, MemoryAnswer, MemoryData, MemoryQuery, Place, Session } from './types';
 const base = import.meta.env.VITE_API_URL || '/api';
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -18,6 +18,8 @@ async function request<T>(path: string, token?: string, method = 'GET', body?: u
 export const api = {
   login: (email: string, password: string) => request<Session>('/users/login', undefined, 'POST', { email, password }),
   register: (name: string, email: string, password: string) => request<Session>('/users', undefined, 'POST', { name, email, password }),
+  aiStatus: (token: string) => request<AIStatus>("/ai/status", token),
+  ask: (token: string, data: MemoryQuery) => request<MemoryAnswer>("/ai/ask", token, "POST", data),
   places: (token: string) => request<Place[]>('/locations', token),
   entries: (token: string) => request<Entry[]>('/journal-entries', token),
   create: (token: string, data: MemoryData) => request<Entry>('/journal-entries/with-location', token, 'POST', data),

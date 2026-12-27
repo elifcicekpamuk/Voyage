@@ -15,16 +15,17 @@ there, Voya remembers it with you.
 - 📍 **Pin it** — Drop a marker anywhere in the world the moment something worth remembering happens.
 - 📓 **Journal it** — Attach a note, a date, a mood to every place.
 - 🗺️ **Relive it** — Scroll your life as a map and a timeline, not a folder of files.
-- ✨ **Ask it** *(coming soon)* — "Where did I go with my friends last summer?" Voya's AI reads your journal and finds the answer.
-- 📊 **See it** *(coming soon)* — Cities visited, favorite spots, your mood over the year, visualized.
+- ✨ **Ask it** — "Where did I go with my friends last summer?" Voya's AI reads your journal and finds the answer.
+- 📊 **See it** — Basic city, place, memory and mood statistics (yearly recap planned).
 
 ## How it works today
 
 Voya has a first full-stack implementation: register or sign in, pick a
 place on the map, write a journal entry, view your timeline, edit or delete
 entries, and see a basic memory and mood overview. Your journal and map
-are scoped to your signed-in user. AI-powered tags, semantic search and
-yearly recaps are future milestones, described in [VOYA_ROADMAP.md](VOYA_ROADMAP.md).
+are scoped to your signed-in user. Opt-in AI-powered mood classification,
+tags and semantic memory search are implemented; yearly recaps remain a
+future milestone described in [VOYA_ROADMAP.md](VOYA_ROADMAP.md).
 
 ## Built with
 
@@ -33,7 +34,7 @@ yearly recaps are future milestones, described in [VOYA_ROADMAP.md](VOYA_ROADMAP
 | Frontend | React, TypeScript, Tailwind CSS, React Router, Leaflet |
 | Backend | Python, FastAPI, SQLAlchemy, Pydantic |
 | Database | PostgreSQL + PostGIS, Alembic |
-| AI (planned) | Vector search, retrieval-augmented generation, LLM API |
+| AI | Ollama (local) or OpenAI, PostgreSQL-persisted embeddings, FAISS cosine retrieval, RAG |
 
 ## Running locally
 
@@ -92,6 +93,83 @@ cannot log in; there is intentionally no unauthenticated password-claim
 flow. A trusted administrator must migrate those accounts or developers
 can use a new test account. Existing journal data is not deleted.
 
+## Enable AI (optional)
+
+AI is disabled by default. The journal, map, timeline and manual mood
+selection work without a model or an API key. No existing entries are
+automatically sent to an AI provider.
+
+### Local Ollama (recommended)
+
+Install Ollama and ensure its server is running. Pull the chat and multilingual
+embedding models before enabling AI:
+
+```powershell
+ollama pull qwen3.5:2b
+ollama pull bge-m3
+```
+
+In `backend/.env`, set:
+
+```dotenv
+AI_PROVIDER=ollama
+OLLAMA_URL=http://127.0.0.1:11434
+OLLAMA_CHAT_MODEL=qwen3.5:2b
+OLLAMA_EMBEDDING_MODEL=bge-m3
+```
+
+Restart the backend. Models are configurable; use compatible Ollama chat
+and embedding models. This runs inference on the configured Ollama host,
+which is local with the default URL. Model downloads require internet
+access and disk space; availability and speed depend on your hardware.
+Map tiles still use OpenStreetMap.
+
+### OpenAI (optional external provider)
+
+To use cloud inference instead, configure the backend:
+
+```dotenv
+AI_PROVIDER=openai
+OPENAI_API_KEY=your_private_key_here
+OPENAI_CHAT_MODEL=gpt-4o-mini
+OPENAI_EMBEDDING_MODEL=text-embedding-3-small
+```
+
+Keep the real key in the gitignored backend .env file only. Cloud model
+usage may incur charges and sends opted-in data to OpenAI; review the
+provider's data handling before using sensitive memories.
+
+### How the AI pipeline works
+
+1. In the memory editor, explicitly enable AI for that entry and save.
+   The provider classifies the tone, produces up to eight tags, and embeds
+   the place title, city, category, date and journal content (long AI
+   inputs are truncated). A manual mood remains separate and takes priority.
+2. PostgreSQL stores the vector and model identifier with the memory; tags
+   are stored in the relational tags table. If AI fails, the entry still
+   saves and shows a retry hint. Edit and save again to retry or re-index.
+3. Open **Ask Voya**, ask a question, optionally filter by UTC date range,
+   and confirm the provider for this search. The server embeds the question,
+   retrieves up to five similar opt-in memories using a user-scoped FAISS
+   exact cosine index, and sends only these bounded contexts to the chat model.
+4. The answer includes numbered source references and original memory links.
+   Similarity is a vector score, not a probability that an answer is true.
+   Review sources; an LLM can still make mistakes or miss relevant memories.
+
+The FAISS index is built from eligible database rows per request, so
+there is no shared vector index or separate file to synchronize. This is
+a small-journal implementation, not a large-scale ANN service. A provider
+or embedding-model change excludes incompatible vectors until memories
+are re-indexed. Consent is specific to the provider; opting out on edit
+clears derived mood, tags and embedding, and deletion cascades to tags.
+Revocation cannot undo processing already performed by a provider.
+
+The endpoints are authenticated: GET /ai/status reports the configured
+provider and indexed-memory count; POST /ai/ask takes a question,
+provider and optional date filters. POST/PUT journal requests accept
+ai_consent ("ollama", "openai", or null). They never expose embeddings
+or provider credentials in the response. There is no bulk backfill.
+
 ## Testing
 
 ```sh
@@ -99,7 +177,7 @@ cd backend
 python -m pytest -q
 ```
 
-The PostGIS integration test requires a migrated test database. Set
+The PostGIS integration tests require a migrated test database. The AI integration test uses a deterministic fake provider; no model keys or downloads are needed in CI. Set
 RUN_INTEGRATION_TESTS=1 (PowerShell: `$env:RUN_INTEGRATION_TESTS = "1"`)
 only against a disposable test database; the test creates test users and places.
 
@@ -111,7 +189,5 @@ npm run build
 
 ## Next milestones
 
-- AI-generated mood and tags, with explicit consent to external processing.
 - Year-specific recap, monthly mood trends, and database aggregation.
-- User-isolated vector search and grounded answers with memory references.
-- Account recovery, production rate limits, and production deployment.
+- Account recovery, production rate limits, model quality evaluation, and production deployment.
