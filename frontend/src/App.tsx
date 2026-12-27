@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, ApiError } from './api';
 import MapView from './MapView';
+import Mascot from './Mascot';
 import Insights from './Insights';
 import {demoSession, demoPlaces, demoEntries} from './demo';
 import AskVoya, { providerLabel } from './AskVoya';
@@ -16,7 +17,7 @@ function dateLabel(date: string) { return parseDate(date).toLocaleDateString(und
 function readSession(): Session | null {
   try { const raw = sessionStorage.getItem('voya-session'); return raw ? JSON.parse(raw) as Session : null; } catch { return null; }
 }
-function Brand() { return <div className="brand"><span className="logo">✳</span> voya<span className="brand-dot">.</span></div>; }
+function Brand() { return <div className="brand"><Mascot className="brand-mascot"/> voya<span className="brand-dot">.</span></div>; }
 function ErrorNotice({ children }: { children: ReactNode }) { return <p className="error" role="alert">{children}</p>; }
 
 function Auth({ onLogin, onDemo }: { onLogin: (session: Session) => void; onDemo: () => void }) {
@@ -32,7 +33,7 @@ function Auth({ onLogin, onDemo }: { onLogin: (session: Session) => void; onDemo
       onLogin(await (register ? api.register(String(values.get('name')), email, password) : api.login(email, password)));
     } catch (err) { setError(errorText(err)); } finally { setBusy(false); }
   }
-  return <main className="auth"><div className="auth-intro"><Brand/><div className="auth-message"><span className="eyebrow">A personal atlas</span><h1>Every place<br/>has a story.</h1><p>Your places. Your stories. Your life.</p></div><div className="auth-contours" aria-hidden="true"/></div>
+  return <main className="auth"><div className="auth-intro"><Brand/><div className="auth-message"><span className="eyebrow">A personal atlas</span><h1>Every place<br/>has a story.</h1><p>Your places. Your stories. Your life.</p></div><div className="auth-mascot-scene"><Mascot className="auth-mascot" label="Voya, a cheerful blue explorer with a travel hat and backpack"/></div><div className="auth-contours" aria-hidden="true"/></div>
     <section className="auth-form"><div className="form-inner"><h2>{register ? 'Start your atlas' : 'Welcome back'}</h2><p className="muted">{register ? 'Make space for the memories that matter.' : 'Pick up where your memories left off.'}</p>
     <form className="grid gap-4 mt-8" onSubmit={submit}>
     {register && <label>Name<input name="name" required maxLength={100} autoComplete="name"/></label>}
@@ -58,7 +59,7 @@ function MemoryForm({ aiStatus, point, entry, onSave, onCancel }: MemoryFormProp
       await onSave(data, place);
     } catch (err) { setError(errorText(err)); } finally { setBusy(false); }
   }
-  return <form onSubmit={submit} className="memory-form grid gap-3"><div className="flex justify-between items-center"><h2>{entry ? 'Edit memory' : 'New memory'}</h2><button type="button" onClick={onCancel} aria-label="Close editor" className="text-xl">×</button></div>
+  return <form onSubmit={submit} className="memory-form grid gap-3"><div className="flex justify-between items-center"><div className="mascot-heading"><Mascot className="editor-mascot"/><h2>{entry ? 'Edit memory' : 'New memory'}</h2></div><button type="button" onClick={onCancel} aria-label="Close editor" className="text-xl">×</button></div>
     {!entry && <><p className="muted text-xs">{point ? point.lat.toFixed(4) + '°, ' + point.lng.toFixed(4) + '°' : 'Click the map to choose a location.'}</p>
     <label>Place name<input name="title" required maxLength={180} placeholder="A little café, a mountain…" /></label>
     <div className="grid grid-cols-2 gap-3"><label>City<input name="city" maxLength={120}/></label><label>Category<input name="category" placeholder="Travel, food…" maxLength={80}/></label></div></>}
@@ -131,13 +132,13 @@ function Dashboard({ session, onLogout, demo = false, standalone = false }: { se
       <Routes>
         <Route path="/" element={<><section className="page-heading"><div><span className="eyebrow">Your personal atlas</span><h1>Places worth remembering.</h1><p className="muted">A map of the little and big moments that make up your life.</p></div><button className="primary" onClick={() => setAdding(true)}>+ New memory</button></section>
         <div className="map-layout"><section className="map-panel"><MapView places={usedPlaces} entries={entries} selected={point} focus={focus} onPick={p => { setPoint(p); setAdding(true); }} onView={id => { setSearch(''); navigate('/timeline?memory=' + encodeURIComponent(id)); }}/><div className="map-footer">Click anywhere on the map to save a memory. <span>{usedPlaces.length} saved places</span></div></section><aside className="side-panel">
-        {adding ? <MemoryForm aiStatus={aiStatus} point={point} onSave={save} onCancel={() => { setAdding(false); setPoint(null); }}/> : <><div className="side-heading"><h2>Recent memories</h2><span className="pill">{entries.length}</span></div>{loading ? <p className="muted">Loading memories…</p> : entries.length === 0 ? <div className="empty"><span>✳</span><h3>Make your first memory.</h3><p>Choose a spot on the map and write a little about what happened.</p></div> : entries.slice(0, 4).map(entry => <MemoryCard key={entry.id} entry={entry} place={placeMap.get(entry.location_id)} onView={() => view(entry)}/>)}<NavLink className="text-link" to="/timeline">See your timeline →</NavLink></>}
+        {adding ? <MemoryForm aiStatus={aiStatus} point={point} onSave={save} onCancel={() => { setAdding(false); setPoint(null); }}/> : <><div className="side-heading"><div className="mascot-heading"><Mascot className="editor-mascot"/><h2>Recent memories</h2></div><span className="pill">{entries.length}</span></div>{loading ? <p className="muted">Loading memories…</p> : entries.length === 0 ? <div className="empty"><Mascot className="empty-mascot"/><h3>Make your first memory.</h3><p>Choose a spot on the map and write a little about what happened.</p></div> : entries.slice(0, 4).map(entry => <MemoryCard key={entry.id} entry={entry} place={placeMap.get(entry.location_id)} onView={() => view(entry)}/>)}<NavLink className="text-link" to="/timeline">See your timeline →</NavLink></>}
         </aside></div></>}/>
         <Route path="/timeline" element={<><section className="page-heading"><div><span className="eyebrow">Your journal</span><h1>Life, one moment at a time.</h1><p className="muted">Revisit what you wrote and where it happened.</p></div><button className="primary" onClick={() => { setAdding(true); navigate('/'); }}>+ New memory</button></section>
         {selectedMemory && <button className="text-link block mb-3" onClick={() => setParams({})}>← All memories</button>}
         <input className="search mb-6" aria-label="Search memories" placeholder="Search by place, mood or words…" value={search} onChange={event => setSearch(event.target.value)}/>
         {editing && <div className="editor-panel"><MemoryForm aiStatus={aiStatus} key={editing.id} entry={editing} point={null} onSave={save} onCancel={() => setEditing(null)}/></div>}
-        {loading ? <p>Loading memories…</p> : filtered.length === 0 ? <div className="empty"><h3>No memories found.</h3><p>{entries.length ? 'Try different search words.' : 'Start by pinning a place on your map.'}</p></div> : <div className="timeline">{filtered.map(entry => <MemoryCard key={entry.id} entry={entry} place={placeMap.get(entry.location_id)} onView={() => view(entry)} onEdit={() => setEditing(entry)} onDelete={() => remove(entry)}/>)}</div>}</>}/>
+        {loading ? <p>Loading memories…</p> : filtered.length === 0 ? <div className="empty"><Mascot className="empty-mascot"/><h3>No memories found.</h3><p>{entries.length ? 'Try different search words.' : 'Start by pinning a place on your map.'}</p></div> : <div className="timeline">{filtered.map(entry => <MemoryCard key={entry.id} entry={entry} place={placeMap.get(entry.location_id)} onView={() => view(entry)} onEdit={() => setEditing(entry)} onDelete={() => remove(entry)}/>)}</div>}</>}/>
         <Route path="/insights" element={<Insights token={session.access_token} demo={demo} entries={entries} places={places}/>}/>
         <Route path="/ask" element={<AskVoya key={aiStatus?.provider || "disabled"} token={session.access_token} status={aiStatus}/>}/>
         <Route path="*" element={<Navigate to="/" replace/>}/>

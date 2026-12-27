@@ -2,6 +2,7 @@ import {useEffect, useState} from 'react';
 import type { CountItem, Entry, Place, YearInsight } from './types';
 import { api } from './api';
 import { demoInsights } from './demo';
+import Mascot from './Mascot';
 
 const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const colors = ['#467461','#cc906e','#899f80','#cbbe85','#8b91ad','#b47e92','#719eaa','#a8a49c'];
@@ -33,7 +34,7 @@ export default function Insights({token, demo, entries, places}: {token: string;
     {busy && <div className="empty" role="status">Loading your year…</div>}
     {error && !busy && <div className="error" role="alert">{error} <button className="text-link" onClick={()=>setRetry(r=>r+1)}>Try again</button></div>}
     {ready && <>
-      <div className="year-banner"><div><span className="eyebrow">Your {year} atlas</span><h2>{ready.memories ? 'Every memory counts.' : 'A new chapter awaits.'}</h2><p>{ready.memories ? (topMonth && topMonth.memories ? monthNames[topMonth.month-1]+' was your most active month, with '+topMonth.memories+' saved '+(topMonth.memories===1?'memory.':'memories.') : 'Your memories tell a unique story.') : 'There are no memories in this year yet. Add a pin to begin.'}</p></div><div className="year-number" aria-hidden="true">{year}</div></div>
+      <div className="year-banner"><div><span className="eyebrow">Your {year} atlas</span><h2>{ready.memories ? 'Every memory counts.' : 'A new chapter awaits.'}</h2><p>{ready.memories ? (topMonth && topMonth.memories ? monthNames[topMonth.month-1]+' was your most active month, with '+topMonth.memories+' saved '+(topMonth.memories===1?'memory.':'memories.') : 'Your memories tell a unique story.') : 'There are no memories in this year yet. Add a pin to begin.'}</p></div><div className="year-banner-art"><Mascot className="year-mascot"/><div className="year-number" aria-hidden="true">{year}</div></div></div>
       <div className="year-kpis">{[[ready.memories, 'Memories'],[ready.places,'Saved places'],[ready.cities,'Cities'],[ready.average_rating === null ? '—' : ready.average_rating.toFixed(1), 'Average rating / 5']].map(([value,label]) => <div className="stat" key={label}><span>{value}</span><p>{label}</p></div>)}</div>
       <div className="insights-grid">
         <article className="stat activity-card"><div className="flex justify-between flex-wrap gap-2"><div><h2>Memory activity</h2><p className="muted text-sm">Memories saved each month</p></div><span className="pill">{year-1}: {ready.previous_year_memories} memories</span></div>
