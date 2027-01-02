@@ -1,4 +1,4 @@
-# Voya - Architecture & Development Roadmap
+# Voyage - Architecture & Development Roadmap
 
 ## Proje Geliştirme Yaklaşımı
 Bu proje hem full-stack (React + FastAPI) hem de veri tabanı (PostGIS) ve yapay zeka (RAG, Vector DB) içerdiği için modüler ilerlemek çok önemlidir. Arkadaşınla iş bölümü yaparken biriniz Frontend/UI, diğeriniz Backend/Database tarafına odaklanabilir.
@@ -54,7 +54,7 @@ Table Tags {
 - **Test:** Haritaya tıklayıp manuel olarak bir lokasyon ve not ekleyebilmek.
 
 ### Phase 2: Harita Deneyimi ve Timeline (Günlük)
-**Odak:** Kullanıcı deneyimini Voya'nın vizyonuna yaklaştırmak.
+**Odak:** Kullanıcı deneyimini Voyage'nın vizyonuna yaklaştırmak.
 - **Frontend:** Eklenen pinlerin haritada gösterilmesi. Pinlere tıklandığında açılan detay kartları (başlık, tarih, not).
 - **Frontend:** "Timeline" sayfasının yapılması (Zaman çizelgesi şeklinde aşağı kaydırarak anıları okuma).
 - **Backend:** PostGIS kullanılarak "şu sınırlar (bounding box) içindeki pinleri getir" API'sinin yazılması.
@@ -70,7 +70,7 @@ Table Tags {
 - Ziyaret edilen şehir sayısı, en çok gidilen mekanlar, aylara göre duygu durumu (mood) grafikleri.
 - Veritabanından aggregate (gruplama) sorguları ile bu istatistiklerin çekilip frontend'de grafik kütüphaneleri (Recharts vb.) ile çizilmesi.
 
-### Phase 5: Voya Memory Search (RAG Entegrasyonu)
+### Phase 5: Voyage Memory Search (RAG Entegrasyonu)
 **Odak:** "2025 yazında arkadaşlarımla gittiğim yerleri bul" özelliğini yapmak.
 1. **Embedding İşlemi:** Kullanıcı her günlük kaydı girdiğinde, bu metin bir embedding modelinden (örn. text-embedding-3-small) geçirilip vektöre dönüştürülecek.
 2. **Vektör Veritabanı:** Bu vektörler ChromaDB veya FAISS içine (Journal ID'si ile birlikte) kaydedilecek.

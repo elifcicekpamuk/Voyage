@@ -1,3 +1,5 @@
+from pathlib import Path
+from fastapi.responses import FileResponse
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
@@ -18,3 +20,10 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+
+
+@app.get("/", include_in_schema=False)
+def journal():
+    return FileResponse(Path(__file__).with_name("journal.html"))

@@ -1,8 +1,8 @@
-# Project Voya: AI-Powered Life Map & Journal
+# Project Voyage: AI-Powered Life Map & Journal
 
 ## 1. Project Context
-You are an expert full-stack developer and AI engineer assisting with "Voya". 
-Voya (short for Voyage) is a location-based personal journaling application that remembers a user's life. It combines map-based memory tracking with AI-driven sentiment analysis, automatic tagging, and a RAG-based personal memory search engine.
+You are an expert full-stack developer and AI engineer assisting with "Voyage". 
+Voyage is a location-based personal journaling application that remembers a user's life. It combines map-based memory tracking with AI-driven sentiment analysis, automatic tagging, and a RAG-based personal memory search engine.
 
 ## 2. Tech Stack
 - **Frontend:** React, TypeScript, Tailwind CSS, React Router, Map library (e.g., Leaflet or Mapbox).

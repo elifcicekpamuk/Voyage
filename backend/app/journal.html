@@ -1,0 +1,91 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voyage · Travel journal</title>
+<style>
+body{max-width:960px;margin:auto;padding:3vw;background:#f7f5ef;color:#153936;font:16px system-ui}h1{font:54px Georgia;margin:12px 0}
+input,button,select,textarea{font:inherit;padding:10px;border:1px solid #c8d1ca;border-radius:8px;min-width:0}
+button{background:#185447;color:white;cursor:pointer}form,section{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+article,fieldset{background:white;padding:16px;border-radius:14px;border:none;margin:12px 0}
+textarea{flex:1 1 100%}article{white-space:pre-wrap}svg{background:#dcebea;border-radius:12px;width:100%}
+circle{cursor:pointer;fill:#c24925;stroke:white}#status{color:#99360f}small{letter-spacing:1px}
+</style>
+<small>PERSONAL JOURNAL / LOCAL</small><h1>Voyage</h1>
+<p id="status" role="alert"></p>
+<select id="who" aria-label="Journal owner"></select>
+<form id="person"><input required name="name" placeholder="Name"><input required type="email" name="email" placeholder="Email"><button>Add traveler</button></form>
+<fieldset id="work" disabled>
+<b>Places</b> · Select coordinates on the longitude / latitude grid or enter them below.
+<svg viewBox="0 0 720 360" id="map" aria-label="World coordinate grid">
+<defs><pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse"><path d="M60 0H0V60" stroke="#9dbdb8" fill="none"/></pattern></defs>
+<rect width="720" height="360" fill="url(#grid)"/><path d="M360 0V360M0 180H720" stroke="#699794"/>
+<text x="8" y="18">90° N</text><text x="8" y="350">90° S</text><text x="365" y="175">0°</text><g id="pins"></g></svg>
+<form id="place"><input required name="title" placeholder="Place"><input required type="number" min="-90" max="90" step="any" name="latitude" placeholder="Latitude"><input required type="number" min="-180" max="180" step="any" name="longitude" placeholder="Longitude"><button>Save pin</button></form>
+<form id="note"><select required name="location_id" aria-label="Place"></select><input required type="date" name="date"><input name="mood" placeholder="Mood"><textarea required name="content" placeholder="What happened?"></textarea><button>Save memory</button></form>
+</fieldset>
+<section><b>Timeline</b><input type="search" id="query" placeholder="Search place, mood, note"></section>
+<div id="entries"></div>
+<script>
+const $=id=>document.getElementById(id), who=$('who'), locations=$('note').elements.location_id
+let historyRows=[],revision=0
+async function api(path,data){
+ const res=await fetch('/'+path,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})
+ const body=await res.json()
+ if(!res.ok)throw Error(typeof body.detail==='string'?body.detail:'Check the form values')
+ return body
+}
+function show(){
+ $('entries').replaceChildren()
+ for(const text of historyRows.filter(x=>x.toLowerCase().includes($('query').value.toLowerCase()))){
+  const entry=document.createElement('article')
+  entry.textContent=text
+  $('entries').append(entry)
+ }
+ if(!$('entries').children.length)$('entries').textContent='No matching memories yet.'
+}
+async function refresh(selected){
+ const current=++revision
+ $('work').disabled=true
+ historyRows=[];show()
+ $('pins').replaceChildren()
+ locations.replaceChildren()
+ if(!who.value)return
+ const filter='?user_id='+who.value
+ const [places,notes]=await Promise.all([api('locations'+filter),api('journal-entries'+filter)])
+ if(current!==revision)return
+ for(const p of places){
+  locations.add(new Option(p.title,p.id))
+  const dot=document.createElementNS('http://www.w3.org/2000/svg','circle')
+  dot.setAttribute('cx',360+2*p.longitude);dot.setAttribute('cy',180-2*p.latitude);dot.setAttribute('r',6)
+  dot.onclick=e=>{e.stopPropagation();locations.value=p.id;$('query').value=p.title;show()}
+  $('pins').append(dot)
+ }
+ if(selected)locations.value=selected
+ $('note').querySelector('button').disabled=!places.length
+ historyRows=notes.map(n=>n.date.slice(0,10)+' · '+places.find(p=>p.id===n.location_id)?.title+' · '+(n.mood||'')+'\n'+n.content)
+ $('query').value='';show();$('work').disabled=false
+}
+$('map').onclick=e=>{
+ const p=new DOMPoint(e.clientX,e.clientY).matrixTransform($('map').getScreenCTM().inverse())
+ $('place').elements.latitude.value=(90-p.y/2).toFixed(4)
+ $('place').elements.longitude.value=(p.x/2-180).toFixed(4)
+}
+function fail(e){$('status').textContent=e.message}
+who.onchange=()=>refresh().catch(fail)
+$('query').oninput=show
+for(const [id,path] of Object.entries({person:'users',place:'locations',note:'journal-entries'})){
+ $(id).onsubmit=async e=>{
+  e.preventDefault()
+  const data=Object.fromEntries(new FormData($(id)))
+  if(id!=='person')data.user_id=who.value
+  if(id==='note')data.date+='T00:00:00'
+  $('status').textContent=''
+  try{
+   const result=await api(path,data)
+   if(id==='person')who.add(new Option(result.name,result.id,true,true))
+   $(id).reset()
+   await refresh(id==='place'?result.id:undefined)
+  }catch(error){fail(error)}
+ }
+}
+api('users').then(users=>{for(const u of users)who.add(new Option(u.name,u.id));return refresh()}).catch(fail)
+</script></html>
