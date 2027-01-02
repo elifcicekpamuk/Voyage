@@ -3,7 +3,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.routes import journal_entries, locations, users
 
-app = FastAPI(title="Voya API")
+app = FastAPI(title="Voyage API")
 
 app.include_router(users.router)
 app.include_router(locations.router)

@@ -1,3 +1,4 @@
+from app.models.location import Location
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -12,6 +13,9 @@ router = APIRouter(prefix="/journal-entries", tags=["journal-entries"])
 
 @router.post("", response_model=JournalEntryRead, status_code=201)
 def create_journal_entry(payload: JournalEntryCreate, db: Session = Depends(get_db)):
+    place = db.get(Location, payload.location_id)
+    if place is None or place.user_id != payload.user_id:
+        raise HTTPException(404, "Location not found for user")
     return journal_entry_service.create_journal_entry(db, payload)
 
 

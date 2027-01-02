@@ -1,3 +1,4 @@
+from pydantic import Field
 import uuid
 from datetime import datetime
 
@@ -6,7 +7,7 @@ from pydantic import BaseModel, EmailStr, ConfigDict
 
 class UserCreate(BaseModel):
     email: EmailStr
-    name: str
+    name: str = Field(pattern=r"\S")
 
 
 class UserRead(BaseModel):

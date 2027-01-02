@@ -1,3 +1,4 @@
+from app.models.user import User
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -12,6 +13,8 @@ router = APIRouter(prefix="/locations", tags=["locations"])
 
 @router.post("", response_model=LocationRead, status_code=201)
 def create_location(payload: LocationCreate, db: Session = Depends(get_db)):
+    if db.get(User, payload.user_id) is None:
+        raise HTTPException(404, "User not found")
     return location_service.create_location(db, payload)
 
 

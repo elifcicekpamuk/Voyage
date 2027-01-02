@@ -1,3 +1,4 @@
+from sqlalchemy.exc import IntegrityError
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -12,7 +13,13 @@ router = APIRouter(prefix="/users", tags=["users"])
 
 @router.post("", response_model=UserRead, status_code=201)
 def create_user(payload: UserCreate, db: Session = Depends(get_db)):
-    return user_service.create_user(db, payload)
+    try:
+        return user_service.create_user(db, payload)
+    except IntegrityError as exc:
+        db.rollback()
+        if getattr(exc.orig, "sqlstate", None) == "23505":
+            raise HTTPException(409, "Email already registered") from exc
+        raise
 
 
 @router.get("", response_model=list[UserRead])

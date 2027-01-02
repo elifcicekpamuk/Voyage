@@ -1,0 +1,27 @@
+name: Journal integration
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  flow:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: voya
+          POSTGRES_PASSWORD: voya
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U voya" --health-interval 5s --health-timeout 5s --health-retries 15
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt httpx
+      - run: alembic upgrade head
+      - run: python test_flow.py
